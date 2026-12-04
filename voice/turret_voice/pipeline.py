@@ -10,6 +10,9 @@ more. So the engine is also finalized as soon as the loudness has dropped
 well below the word's peak for a short hold time, provided what has been
 heard so far is exactly a command (no other words). Anything else (the
 start of "à gauche", or a sentence) waits for the VAD as before.
+
+After a command ends that way, the echo that follows is ignored until the
+level rises again (another word), so it isn't run through the recognizer.
 """
 
 from __future__ import annotations
@@ -66,6 +69,7 @@ class Pipeline:
         self.engine.reset()
         self.preroll.clear()
         self.active = False
+        self.resting = False  # a command just ended; ignoring its echo
         self._start_span()
 
     def _start_span(self) -> None:
@@ -111,11 +115,26 @@ class Pipeline:
                 self.peak = db
                 self.last_loud = self.n
                 hits = self.engine.accept(audio)
+        elif self.resting:
+            # After a command: skip the echo until the level comes back up.
+            if not speaking:
+                self.active = self.resting = False
+            elif db >= self.quiet_below + 6:
+                self.resting = False
+                self._start_span()
+                if self.log:
+                    self.log("[lvl] next word started")
+                audio = np.concatenate([*list(self.preroll)[-3:], chunk])
+                self.span_chunks = len(audio) // CHUNK
+                self.peak = db
+                self.last_loud = self.n
+                hits = self.engine.accept(audio)
         else:
             self.span_chunks += 1
             hits = self.engine.accept(chunk)
             self.peak = max(self.peak, db)
             quiet_below = max(self.peak - self.end_drop_db, (self.floor or -200.0) + 6)
+            self.quiet_below = quiet_below
             if db < quiet_below:
                 self.quiet += 1
             else:
@@ -126,11 +145,12 @@ class Pipeline:
                 self.active = False
             elif self.end_drop_db and self.quiet >= self.end_hold and self.engine.pending():
                 hits += self._finalize("word ended (level dropped)", strict=True)
+                self.resting = True
         self.preroll.append(chunk)
         return hits
 
     def flush(self) -> list[Hit]:
         """End of input (mic switched off, or end of a test clip)."""
-        hits = self._finalize("input stopped") if self.active else []
+        hits = self._finalize("input stopped") if self.active and not self.resting else []
         self.reset()
         return hits
