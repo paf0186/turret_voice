@@ -1,0 +1,31 @@
+[project]
+name = "turret-voice"
+version = "0.1.0"
+description = "Bilingual (English/French) voice commands for the Hack Pack turret over MQTT"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "pyyaml",
+    "sounddevice",
+    "paho-mqtt>=2",
+    "sherpa-onnx",
+    # Vosk has no macOS wheel after 0.3.44 (2022); Linux/Pi gets the latest.
+    "vosk==0.3.44; sys_platform == 'darwin'",
+    "vosk; sys_platform != 'darwin'",
+    "pvrhino",
+]
+
+[project.scripts]
+tv-record = "turret_voice.record:main"
+tv-synth = "turret_voice.synth:main"
+tv-bench = "turret_voice.bench:main"
+tv-listen = "turret_voice.listen:main"
+tv-fetch = "turret_voice.fetch:main"
+tv-rhino-yaml = "turret_voice.rhino_context:main"
+
+[dependency-groups]
+dev = ["pytest"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

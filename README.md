@@ -13,7 +13,9 @@ Mac / Pi (MQTT broker) <--Wi-Fi--> XIAO ESP32-S3 <--UART--> Arduino Nano
 - [x] XIAO joins Wi-Fi (the external antenna must be attached)
 - [ ] MQTT broker running and command round trip tested
 - [ ] Wiring to the Nano
-- [ ] Nano-side sketch (not written yet; needs the robot's code and free pins)
+- [ ] Nano-side sketch (not written yet)
+- [x] Voice control prototype, tested on synthetic speech
+- [ ] Voice engine choice, tested on real recordings
 
 ## Contents
 
@@ -22,6 +24,7 @@ Mac / Pi (MQTT broker) <--Wi-Fi--> XIAO ESP32-S3 <--UART--> Arduino Nano
 - [firmware/blink](firmware/blink/blink.ino): upload check
 - [firmware/bridge](firmware/bridge/bridge.ino): Wi-Fi/MQTT to serial bridge
 - [pi/lan.conf](pi/lan.conf): Mosquitto config for the Pi
+- [voice/](voice/README.md): bilingual voice control from the computer, publishing to MQTT
 
 ## MQTT topics
 

@@ -1,0 +1,6 @@
+models/
+recordings/
+results/
+.venv/
+rhino/*.rhn
+__pycache__/

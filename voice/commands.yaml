@@ -1,0 +1,27 @@
+# Bilingual command table: what gets published to MQTT -> phrases that trigger it.
+# These mirror the IR remote's basic buttons (see ../turret_default.ino):
+# arrows -> left/right/up/down, OK -> fire.
+#
+# Keep phrases short but distinct. One-syllable words ("haut", "bas") are the
+# hardest for any recognizer; the benchmark will show which phrasings work.
+#
+# A phrase that is a prefix of another phrase (e.g. "fire" and "fire all")
+# can't be acted on until the speaker stops, which costs latency. The loader
+# warns about these.
+
+commands:
+  fire:
+    en: [fire, shoot]
+    fr: [tirez, feu]
+  left:
+    en: [left]
+    fr: [gauche, à gauche]
+  right:
+    en: [right]
+    fr: [droite, à droite]
+  up:
+    en: [up]
+    fr: [haut, en haut, monte]
+  down:
+    en: [down]
+    fr: [bas, en bas, descends]

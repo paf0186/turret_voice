@@ -1,0 +1,13 @@
+context:
+  expressions:
+    down:
+    - down
+    fire:
+    - fire
+    - shoot
+    left:
+    - left
+    right:
+    - right
+    up:
+    - up

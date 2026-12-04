@@ -1,0 +1,19 @@
+context:
+  expressions:
+    down:
+    - bas
+    - en bas
+    - descends
+    fire:
+    - tirez
+    - feu
+    left:
+    - gauche
+    - à gauche
+    right:
+    - droite
+    - à droite
+    up:
+    - haut
+    - en haut
+    - monte
