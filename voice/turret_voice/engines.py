@@ -39,12 +39,15 @@ class Hit:
 
 class Recognizer:
     lang: str
+    heard: str = ""  # what the last finalize() heard, for --debug
+    clean: bool = False  # partial result so far is exactly a command, nothing else
 
     def reset(self) -> None: ...
     def accept(self, samples: np.ndarray) -> list[str] | None:
         """Feed audio; return the command sequence so far if it changed."""
-    def finalize(self) -> list[str]:
-        """End of speech: return the final command sequence, then reset."""
+    def finalize(self, strict: bool = False) -> list[str]:
+        """End of speech: return the final command sequence, then reset.
+        strict: accept only a result that is commands and nothing else."""
 
 
 class TextRecognizer(Recognizer):
@@ -64,6 +67,7 @@ class TextRecognizer(Recognizer):
     def reset(self) -> None:
         self._restart()
         self._last = ""
+        self.clean = False
 
     def accept(self, samples):
         self._feed(samples)
@@ -71,12 +75,21 @@ class TextRecognizer(Recognizer):
         if text == self._last:
             return None
         self._last = text
-        return self._commands(text, final=False)
+        seq, extra = self.table.match(text, final=False)
+        self.clean = bool(seq) and extra == 0
+        return seq if extra <= self.max_extra else []
 
-    def finalize(self):
-        seq = self._commands(self._final(), final=True)
+    def finalize(self, strict=False):
+        text = self._final()
+        seq_all, extra = self.table.match(text, final=True)
+        seq = seq_all if extra <= (0 if strict else self.max_extra) else []
+        why = f"  (dropped: {extra} non-command words)" if seq_all and not seq else ""
+        self.heard = f"{self._debug_text(text)!r} -> {seq}{why}"
         self.reset()
         return seq
+
+    def _debug_text(self, text: str) -> str:
+        return text
 
     def _commands(self, text: str, final: bool) -> list[str]:
         seq, extra = self.table.match(text, final)
@@ -189,6 +202,7 @@ class VoskRecognizer(TextRecognizer):
         self.rec.SetWords(True)
         self.done: list[str] = []
         self.part = ""
+        self.raw: list[str] = []  # words with confidences, for --debug
 
     def _feed(self, samples):
         pcm = (np.clip(samples, -1, 1) * 32767).astype(np.int16).tobytes()
@@ -205,9 +219,13 @@ class VoskRecognizer(TextRecognizer):
         self.done.append(self._confident(self.rec.FinalResult()))
         return " ".join(self.done)
 
+    def _debug_text(self, text):
+        return " ".join(self.raw) or "(nothing)"
+
     def _confident(self, result: str) -> str:
         """Final text, with low-confidence words replaced by [unk]."""
         words = json.loads(result).get("result", [])
+        self.raw += [f"{w['word']}({w['conf']:.2f})" for w in words]
         return " ".join(w["word"] if w["conf"] >= self.min_conf else "[unk]" for w in words)
 
 
@@ -256,10 +274,11 @@ class RhinoRecognizer(Recognizer):
         pcm = (np.clip(samples, -1, 1) * 32767).astype(np.int16)
         return list(self.seq) if self._process(pcm) else None
 
-    def finalize(self):
+    def finalize(self, strict=False):
         # Push silence so Rhino reaches its endpoint for any unfinished phrase.
         self._process(np.zeros(int(0.6 * SR), dtype=np.int16))
         seq = list(self.seq)
+        self.heard = f"intents {seq}"
         self.reset()
         return seq
 
@@ -278,6 +297,10 @@ class Engine:
             r.reset()
         self.tracker.reset()
 
+    def pending(self) -> bool:
+        """Some recognizer has heard exactly a command, and nothing else, so far."""
+        return any(r.clean for r in self.recognizers)
+
     def accept(self, samples: np.ndarray) -> list[Hit]:
         hits = []
         for r in self.recognizers:
@@ -286,10 +309,10 @@ class Engine:
                 hits += [Hit(c, r.lang, True) for c in self.tracker.update(seq)]
         return hits
 
-    def finalize(self) -> list[Hit]:
+    def finalize(self, strict: bool = False) -> list[Hit]:
         hits = []
         for r in self.recognizers:
-            hits += [Hit(c, r.lang, False) for c in self.tracker.update(r.finalize())]
+            hits += [Hit(c, r.lang, False) for c in self.tracker.update(r.finalize(strict))]
         self.tracker.reset()
         return hits
 

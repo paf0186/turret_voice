@@ -49,8 +49,9 @@ class Mic:
         import sounddevice as sd
 
         self.q: queue.Queue[np.ndarray] = queue.Queue()
-        self.stream = sd.InputStream(samplerate=SR, channels=1, dtype="float32",
-                                     blocksize=chunk, device=device, callback=self._cb)
+        # latency="low": the default buffers more audio before handing it over.
+        self.stream = sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=chunk,
+                                     device=device, latency="low", callback=self._cb)
 
     def _cb(self, data, frames, time, status):
         self.q.put(data[:, 0].copy())

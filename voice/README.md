@@ -67,7 +67,7 @@ for checking that everything runs. It is no substitute for your own voice.
 
 | Engine | Correct | False triggers | Latency p50 | CPU |
 |---|---|---|---|---|
-| `vosk,early=0,conf=0.7` | 36/36 | 0 | 326 ms | 0.9% |
+| `vosk,early=0,conf=0.7` | 36/36 | 0 | 142 ms | 0.9% |
 | `vosk` (acts on partials) | 24/36 (12 wrong) | 18.9/min | -39 ms | 0.9% |
 | `sherpa` | 24/36 (12 missed) | 0 | 351 ms | 2.5% |
 
@@ -75,8 +75,28 @@ for checking that everything runs. It is no substitute for your own voice.
   Its English recognizer jumps to "up" on French words.
 - **sherpa transcribes freely**, so it mishears isolated one-syllable words
   ("fire" becomes "Fa", "bas" becomes "Ben"). Hotword boosting didn't fix that.
-- **Most of the ~330 ms latency is the 200 ms of silence** the VAD waits for
-  before deciding you've stopped. That's the next thing to tune, on real recordings.
+- **Waiting for the VAD to decide you've stopped was most of the latency**
+  (about 320 ms, and 550 ms or more with room echo, which the VAD keeps hearing
+  as speech). Now a command ends as soon as the level drops 18 dB below the
+  word's peak for 0.15 s, provided only a command word was heard. That brings it
+  to about 140 ms (about 180 ms with simulated echo). Anything else, like the
+  start of "à gauche" or a sentence, still waits for the VAD.
+
+### Voice detection (VAD) settings
+
+`tv-listen` and `tv-bench` both take these:
+
+- `--vad-threshold` (default 0.3): how sure the detector must be that it hears
+  speech. It was 0.5, which missed short words like "up" at laptop-mic distance.
+- `--vad-min-speech` (default 0.05 s): the shortest sound that counts.
+- `--vad-min-silence` (default 0.15 s): how long a pause ends speech, for anything
+  that isn't a lone command word.
+- `--end-hold` (default 0.15 s): how long the level must stay low after a lone
+  command word before acting. 0.1 s is faster but split one sentence into a false
+  command in testing. `tv-bench --end-drop-db 0` turns this fast path off.
+
+Run `tv-listen --debug` to see when speech starts and ends, and what each
+recognizer heard.
 
 ## Rhino setup
 

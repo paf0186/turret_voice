@@ -126,6 +126,12 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("engines", nargs="*", help="engine specs (default: sherpa vosk, plus rhino if PV_ACCESS_KEY is set)")
     ap.add_argument("--data", type=Path, default=RECORDINGS / "mine")
+    ap.add_argument("--vad-threshold", type=float, default=0.3)
+    ap.add_argument("--vad-min-speech", type=float, default=0.05)
+    ap.add_argument("--vad-min-silence", type=float, default=0.15)
+    ap.add_argument("--end-hold", type=float, default=0.15,
+                    help="seconds of quiet after a command word before acting (fast path)")
+    ap.add_argument("--end-drop-db", type=float, default=18.0, help="0 disables the fast path")
     ap.add_argument("-v", "--verbose", action="store_true", help="list every clip that wasn't correct")
     args = ap.parse_args()
 
@@ -140,7 +146,9 @@ def main() -> None:
     results = []
     for spec in specs:
         t0 = time.perf_counter()
-        pipe = Pipeline(build_engine(spec, table))
+        pipe = Pipeline(build_engine(spec, table), threshold=args.vad_threshold,
+                        min_speech=args.vad_min_speech, min_silence=args.vad_min_silence,
+                        end_hold=args.end_hold, end_drop_db=args.end_drop_db)
         r = EngineResult(spec, time.perf_counter() - t0)
         for path, expected in clips:
             res, compute = run_clip(pipe, path, expected)

@@ -46,13 +46,25 @@ def main() -> None:
     ap.add_argument("--topic", default="robots/turret/cmd")
     ap.add_argument("--no-mqtt", action="store_true", help="just print commands")
     ap.add_argument("--device", help="input device name or number (see: python -m sounddevice)")
+    ap.add_argument("--vad-threshold", type=float, default=0.3,
+                    help="speech probability that opens the gate (lower = more sensitive)")
+    ap.add_argument("--vad-min-speech", type=float, default=0.05, help="seconds of speech needed")
+    ap.add_argument("--vad-min-silence", type=float, default=0.15,
+                    help="seconds of silence that end a command (lower = faster, but may split phrases)")
+    ap.add_argument("--end-hold", type=float, default=0.15,
+                    help="seconds of quiet after a lone command word before acting")
+    ap.add_argument("--debug", action="store_true",
+                    help="show when speech starts/ends and what each recognizer heard")
     args = ap.parse_args()
 
     table = CommandTable.load()
     for w in table.warnings():
         print("note:", w)
     print(f"loading {args.engine} ...")
-    pipe = Pipeline(build_engine(args.engine, table))
+    pipe = Pipeline(build_engine(args.engine, table),
+                    threshold=args.vad_threshold, min_speech=args.vad_min_speech,
+                    min_silence=args.vad_min_silence, end_hold=args.end_hold,
+                    log=(lambda s: print(f"  {s}")) if args.debug else None)
     mqtt = None if args.no_mqtt else connect_mqtt(args.host, args.port)
 
     kq: queue.Queue[str] = queue.Queue()
@@ -75,6 +87,8 @@ def main() -> None:
                     pipe.reset()
                     mic = Mic(CHUNK, args.device).__enter__()
                     print("● listening")
+                    if args.debug:
+                        print(f"  [mic] input buffering {mic.stream.latency * 1000:.0f} ms")
                 else:
                     mic.__exit__(None, None, None)
                     mic = None
@@ -92,7 +106,8 @@ def main() -> None:
                     sent = "-> mqtt" if mqtt.is_connected() else "(mqtt not connected, not sent)"
                     if mqtt.is_connected():
                         mqtt.publish(args.topic, h.command)
-                print(f"  {time.strftime('%H:%M:%S')}  {h.command:6} [{h.lang}{', early' if h.early else ''}] {sent}")
+                timing = f"  ~{pipe.ms_since_word():.0f} ms after the word" if args.debug else ""
+                print(f"  {time.strftime('%H:%M:%S')}  {h.command:6} [{h.lang}{', early' if h.early else ''}] {sent}{timing}")
     finally:
         if mic is not None:
             mic.__exit__(None, None, None)
